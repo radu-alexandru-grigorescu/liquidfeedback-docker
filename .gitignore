@@ -1,0 +1,28 @@
+# --- Never commit: live data and secrets ---------------------------------
+# PostgreSQL data directory (contains sessions, password hashes, member data)
+/data/
+# Real environment file with passwords (commit .env.example instead)
+.env
+.env.*
+!.env.example
+
+# --- Local leftovers -----------------------------------------------------
+/backup_pre_deploy/
+/app/
+
+# --- Build artifacts (rebuilt inside the image) --------------------------
+*.o
+*.so
+src/liquid_feedback_core-v4.2.2/lf_update
+src/liquid_feedback_core-v4.2.2/lf_update_issue_order
+src/liquid_feedback_core-v4.2.2/lf_update_suggestion_order
+
+# Frontend runtime temp files (compiled CSS, tempstore)
+src/liquid_feedback_frontend-v4.0.0/tmp/*
+!src/liquid_feedback_frontend-v4.0.0/tmp/.gitkeep
+
+# --- Editors / OS --------------------------------------------------------
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store

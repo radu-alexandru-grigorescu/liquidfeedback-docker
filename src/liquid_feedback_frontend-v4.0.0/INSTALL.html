@@ -1,0 +1,215 @@
+<html><head><title>LiquidFeedback Installation Instructions</title></head><body>
+<h1>LiquidFeedback Installation Instructions</h1>
+
+<p>This document gives a short outline about the necessary steps to setup a
+LiquidFeedback system.</p>
+
+<h2>1. Install necessary dependencies</h2>
+
+<p>If you're using a Debian system, make sure that the following packages are
+installed:</p>
+
+<ul>
+<li>build-essential</li>
+<li>postgresql</li>
+<li>postgresql-server-dev-12</li>
+<li>libbsd-dev</li>
+<li>lua5.3</li>
+<li>liblua5.3-dev</li>
+<li>mercurial</li>
+<li>bmake</li>
+<li>lsb-release</li>
+<li>imagemagick</li>
+</ul>
+
+<p>If you're using any other Linux distribution or BSD system, install the
+necessary software components accordingly.</p>
+
+<h2>2. Ensure that the user account of your webserver has access to the database</h2>
+
+<p>The useraccount of Moonbridge server process needs to have access to your
+PostgreSQL installation. This is done by executing PostgreSQL's shell command
+<code>createuser</code> as database superuser (usually <code>pgsql</code>, or <code>postgres</code> for
+Debian installations):</p>
+
+<pre><code>su - postgres -s $SHELL
+createuser --no-superuser --createdb --no-createrole www-data
+exit
+</code></pre>
+
+<h2>3. Install and configure LiquidFeedback-Core</h2>
+
+<p>We recommend to create the database with the same user as your webserver
+(usually <code>www-data</code>) to avoid having to setup database privileges.</p>
+
+<p>The example below installs the database as <code>www-data</code> and stores the three
+executables <code>lf_update</code>, <code>lf_update_issue_order</code> and
+<code>lf_update_suggestion_order</code> in the directory <code>/opt/liquid_feedback_core/</code>:</p>
+
+<pre><code># Download and unpack LiquidFeedback-Core
+# from http://www.public-software-group.org/pub/projects/liquid_feedback/backend/
+make
+mkdir /opt/liquid_feedback_core
+cp core.sql lf_update lf_update_issue_order lf_update_suggestion_order /opt/liquid_feedback_core
+su www-data -s $SHELL
+cd /opt/liquid_feedback_core
+createdb liquid_feedback
+psql -v ON_ERROR_STOP=1 -f core.sql liquid_feedback
+</code></pre>
+
+<p>A simple configuration may look as follows:</p>
+
+<pre><code>psql liquid_feedback
+
+INSERT INTO system_setting (member_ttl) VALUES ('1 year');
+INSERT INTO contingent (polling, time_frame, text_entry_limit, initiative_limit) VALUES (false, '1 hour', 20, 6);
+INSERT INTO contingent (polling, time_frame, text_entry_limit, initiative_limit) VALUES (false, '1 day', 80, 12);
+INSERT INTO contingent (polling, time_frame, text_entry_limit, initiative_limit) VALUES (true, '1 hour', 200, 60);
+INSERT INTO contingent (polling, time_frame, text_entry_limit, initiative_limit) VALUES (true, '1 day', 800, 120);
+</code></pre>
+
+<p>Create an invite code for an admin user:</p>
+
+<pre><code>INSERT INTO member (invite_code, admin) VALUES ('sesam', true);
+</code></pre>
+
+<p>Exit the <code>psql</code> interface by typing:</p>
+
+<pre><code>\q
+</code></pre>
+
+<p>And don't forget to quit the <code>www-data</code> shell:</p>
+
+<pre><code>exit
+</code></pre>
+
+<h2>4. Install Moonbridge</h2>
+
+<pre><code># Download and unpack Moonbridge
+# from http://www.public-software-group.org/pub/projects/moonbridge/
+pmake MOONBR_LUA_PATH=/opt/moonbridge/?.lua
+mkdir /opt/moonbridge
+cp moonbridge /opt/moonbridge/
+cp moonbridge_http.lua /opt/moonbridge/
+</code></pre>
+
+<h2>5. Install WebMCP</h2>
+
+<pre><code># Download and unpack WebMCP
+# from http://www.public-software-group.org/pub/projects/webmcp/
+make
+mkdir /opt/webmcp
+cp -RL framework/* /opt/webmcp/
+</code></pre>
+
+<h2>6. Install the LiquidFeedback-Frontend</h2>
+
+<p>Unpack source tree into appropriate directory, e.g. <code>/opt/liquid_feedback_frontend</code>:</p>
+
+<pre><code># Download LiquidFeedback-Frontend
+# from http://www.public-software-group.org/pub/projects/liquid_feedback/frontend/
+mv liquid_feedback_frontend-vX.X.X /opt/liquid_feedback_frontend
+</code></pre>
+
+<p>Make <code>tmp/</code> directory of LiquidFeedback-Frontend writable for webserver:</p>
+
+<pre><code>chown www-data /opt/liquid_feedback_frontend/tmp
+</code></pre>
+
+<h2>7. Configure mail system</h2>
+
+<p>It may be necessary to configure your server's mail system.</p>
+
+<h2>8. Configure the LiquidFeedback-Frontend</h2>
+
+<pre><code>cd /opt/liquid_feedback_frontend/config
+cp example.lua myconfig.lua
+# edit myconfig.lua according to your needs
+</code></pre>
+
+<h2>9. Setup regular execution of <code>lf_update</code> and related commands </h2>
+
+<p>The executables <code>lf_update</code>, <code>lf_update_issue_order</code>, and
+<code>lf_update_suggestion_order</code> must be executed regularly. This may be achieved
+by creating a file named <code>/opt/liquid_feedback_core/lf_update.sh</code> with the
+following contents:</p>
+
+<pre><code>#!/bin/sh
+
+while true; do
+  nice /opt/liquid_feedback_core/lf_update dbname=liquid_feedback 2&gt;&amp;1 | logger -t "lf_core"
+  nice /opt/liquid_feedback_core/lf_update_issue_order dbname=liquid_feedback 2&gt;&amp;1 | logger -t "lf_core"
+  nice /opt/liquid_feedback_core/lf_update_suggestion_order dbname=liquid_feedback 2&gt;&amp;1 | logger -t "lf_core"
+  sleep 5
+done
+</code></pre>
+
+<p>This file must be marked as executable:</p>
+
+<pre><code>chmod +x /opt/liquid_feedback_core/lf_updated
+</code></pre>
+
+<p>And this file should be started automatically at system boot. On systems with
+systemd, create a file named <code>/etc/systemd/system/liquid_feedback_core.service</code>:</p>
+
+<pre><code>[Unit]
+Description=LiquidFeedback Core update
+
+[Service]
+User=www-data
+ExecStart=/opt/liquid_feedback_core/lf_update.sh
+
+[Install]
+WantedBy=multi-user.target
+</code></pre>
+
+<p>Enable and start the service:</p>
+
+<pre><code>systemctl start liquid_feedback_core
+systemctl enable liquid_feedback_core
+</code></pre>
+
+<h2>10. Start the frontend</h2>
+
+<p>After <code>lf_update</code> has been executed at least once, you should be able to use
+your LiquidFeedback system.</p>
+
+<p>Create a file named <code>/opt/liquid_feedback_frontend/run.sh</code>:</p>
+
+<pre><code>#/bin/bash
+
+/opt/moonbridge/moonbridge /opt/webmcp/bin/mcp.lua /opt/webmcp/ /opt/liquid_feedback_frontend/ main myconfig  2&gt;&amp;1 | logger -t "lf_frontend"
+</code></pre>
+
+<p>Make it executable:</p>
+
+<pre><code>chmod +x /opt/liquid_feedback_frontend/run.sh
+</code></pre>
+
+<p>On systemd based systems, create a file named
+<code>/etc/systemd/system/liquid_feedback_frontend.service</code>:</p>
+
+<pre><code>[Unit]
+Description=LiquidFeedback Frontend
+
+[Service]
+User=www-data
+ExecStart=/opt/liquid_feedback_frontend/run.sh
+
+[Install]
+WantedBy=multi-user.target
+</code></pre>
+
+<p>Enable and start the service:</p>
+
+<pre><code>systemctl start liquid_feedback_frontend
+systemctl enable liquid_feedback_frontend
+</code></pre>
+
+<p>In the latter case, the Moonbridge server will open a TCP port according to
+your configuration. Directly accessing this TCP port through your webbrowser
+is helpful for development purposes. For real-life deployment, however, it is
+recommended to further proxy the application (e.g. using nginx). The proxy can
+also add HTTPS and/or HTTP/2 support (which is not supported by Moonbridge
+itself).</p>
+</body></html>

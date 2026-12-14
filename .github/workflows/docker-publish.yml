@@ -1,0 +1,76 @@
+name: Build and publish Docker image
+
+# - Pull requests and pushes to main: build only (check that the image still builds)
+# - Tags like v1.0.1: build and push to Docker Hub as 1.0.1, 1.0 and latest
+#
+# Required repository secrets (Settings > Secrets and variables > Actions):
+#   DOCKERHUB_USERNAME  Docker Hub user name
+#   DOCKERHUB_TOKEN     Docker Hub access token with Read & Write permission
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*.*.*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  IMAGE: radualexandrugrigorescu/liquid-feedback-v4.2.2
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Image tags and labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=ref,event=pr
+            type=sha,format=short
+          flavor: |
+            latest=auto
+
+      - name: Log in to Docker Hub
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build (and push on version tags)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile.app
+          platforms: linux/amd64
+          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke test the image
+        if: "!startsWith(github.ref, 'refs/tags/v')"
+        run: |
+          docker buildx build --load -f docker/Dockerfile.app -t lf-test .
+          docker run --rm --entrypoint sh lf-test -c '
+            set -e
+            for f in /opt/moonbridge/moonbridge /opt/liquid_feedback_core/lf_update $(find /opt/webmcp -name "*.so"); do
+              if ldd "$f" | grep -q "not found"; then echo "missing library: $f"; ldd "$f"; exit 1; fi
+            done
+            command -v sassc
+            echo "smoke test passed"'

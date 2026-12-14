@@ -1,0 +1,11 @@
+# PostgreSQL data dir must never be sent into the build context
+data/
+backup_pre_deploy/
+app/
+.env
+.env.*
+**/*.o
+src/liquid_feedback_core-v4.2.2/lf_update
+src/liquid_feedback_core-v4.2.2/lf_update_issue_order
+src/liquid_feedback_core-v4.2.2/lf_update_suggestion_order
+src/liquid_feedback_frontend-v4.0.0/tmp/*

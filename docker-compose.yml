@@ -1,0 +1,43 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: liquidfeedback-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-lf}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-liquid_feedback}
+    # Not published to the host: only the app container talks to the DB.
+    # For local admin access use: docker compose exec postgres psql -U lf liquid_feedback
+    volumes:
+      - ./data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  app:
+    # Pulled from Docker Hub by default; "docker compose up -d --build" builds it from source instead.
+    image: ${LF_IMAGE:-radualexandrugrigorescu/liquid-feedback-v4.2.2:1.0.0}
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.app
+    container_name: liquidfeedback-app
+    restart: unless-stopped
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER:-lf}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      PGDATABASE: ${POSTGRES_DB:-liquid_feedback}
+      LF_BASE_URL: ${LF_BASE_URL:-http://localhost:8080/}
+      LF_INSTANCE_NAME: ${LF_INSTANCE_NAME:-LiquidFeedback}
+      LF_SERVICE_PROVIDER: ${LF_SERVICE_PROVIDER:-}
+      LF_ADMIN_INVITE_CODE: ${LF_ADMIN_INVITE_CODE:-}
+    ports:
+      # Bind to 127.0.0.1 by default; put an HTTPS reverse proxy (nginx, Caddy, Traefik) in front.
+      - "${LF_BIND:-127.0.0.1}:${LF_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
